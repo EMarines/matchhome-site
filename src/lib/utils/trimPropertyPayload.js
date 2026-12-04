@@ -9,6 +9,10 @@ const HIDDEN_PROPERTY_STATUSES = new Set([
   'pausada',
   'paused',
   'cuarentena',
+  'not_published',
+  'no_publicada',
+  'reservada',
+  'reserved',
   'sold',
   'rented',
   'suspended',
@@ -34,6 +38,54 @@ export function isPausedOrInactiveProperty(p) {
     .replace(/[\u0300-\u036f]/g, '')
     .trim();
   return Boolean(status && HIDDEN_PROPERTY_STATUSES.has(status));
+}
+
+function hasPersonalizedSearchParams(params) {
+  if (!params || typeof params.get !== 'function') return false;
+  const directKeys = ['c', 'cliente', 'nombre', 'name', 'first_name', 'firstName'];
+  for (const k of directKeys) {
+    if (String(params.get(k) || '').trim()) return true;
+  }
+  const backUrl = String(params.get('backUrl') || '').trim();
+  if (backUrl) {
+    try {
+      const parsed = new URL(backUrl, 'https://matchhome.vercel.app');
+      for (const k of directKeys) {
+        if (String(parsed.searchParams.get(k) || '').trim()) return true;
+      }
+    } catch {
+      // Ignorar URL inválida
+    }
+  }
+  return false;
+}
+
+/**
+ * Permite ver propiedades no publicadas (No publicada, Suspendida, Reservada, Vendida, Rentada)
+ * únicamente cuando el visitante llega mediante un enlace personalizado (?c=, ?nombre=, backUrl)
+ * o es un contacto identificado a quien ya se le liberó/envió esa propiedad.
+ */
+export function canViewNonPublishedViaPersonalizedLink({
+  urlSearchParams = null,
+  contactId = '',
+  allowedPropsSet = null,
+  property = null
+} = {}) {
+  if (hasPersonalizedSearchParams(urlSearchParams)) {
+    return true;
+  }
+  if (contactId && allowedPropsSet && typeof allowedPropsSet.has === 'function' && property) {
+    const keys = [
+      property.public_id,
+      property.easybroker_id,
+      property.clavePropiedad,
+      property.id
+    ]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toUpperCase());
+    return keys.some((k) => allowedPropsSet.has(k));
+  }
+  return false;
 }
 
 export function trimPropertyForCatalog(p) {

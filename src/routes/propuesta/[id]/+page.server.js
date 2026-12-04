@@ -1,6 +1,11 @@
 import { error } from '@sveltejs/kit';
 import { serializeFirestoreData } from '$lib/utils/serializeFirestore';
-import { isSinergia2, isPausedOrInactiveProperty, getAllowedPropertiesForContact } from '$lib/utils/trimPropertyPayload';
+import {
+  isSinergia2,
+  isPausedOrInactiveProperty,
+  getAllowedPropertiesForContact,
+  canViewNonPublishedViaPersonalizedLink
+} from '$lib/utils/trimPropertyPayload';
 import inventoryData from '$lib/data/inventory.json';
 import { mockProperties } from '$lib/data/mockProperties';
 
@@ -174,10 +179,6 @@ export async function load({ params, url, locals, cookies }) {
     throw error(404, `Propiedad de propuesta no encontrada (${id})`);
   }
 
-  if (isPausedOrInactiveProperty(anchorProperty)) {
-    throw error(404, 'Esta propiedad no se encuentra disponible actualmente.');
-  }
-
   if (allPropertiesPool.length === 0) {
     allPropertiesPool = [...inventoryData, ...mockProperties];
   }
@@ -219,6 +220,18 @@ export async function load({ params, url, locals, cookies }) {
         contactsSynergyMap[cDoc.id] = cData.procedencia;
       }
     });
+  }
+
+  if (
+    isPausedOrInactiveProperty(anchorProperty) &&
+    !canViewNonPublishedViaPersonalizedLink({
+      urlSearchParams: url.searchParams,
+      contactId,
+      allowedPropsSet,
+      property: anchorProperty
+    })
+  ) {
+    throw error(404, 'Esta propiedad no se encuentra disponible actualmente.');
   }
 
   // ── Auto-Liberación de la Propiedad Principal en Firestore para este Contacto ──

@@ -1,6 +1,10 @@
 import { error } from '@sveltejs/kit';
 import { serializeFirestoreData } from '$lib/utils/serializeFirestore';
-import { isPausedOrInactiveProperty } from '$lib/utils/trimPropertyPayload';
+import {
+  isPausedOrInactiveProperty,
+  getAllowedPropertiesForContact,
+  canViewNonPublishedViaPersonalizedLink
+} from '$lib/utils/trimPropertyPayload';
 import inventoryData from '$lib/data/inventory.json';
 import { mockProperties } from '$lib/data/mockProperties';
 
@@ -110,6 +114,34 @@ export async function load({ params, url, locals, cookies }) {
       (p) => p.public_id === id || p.easybroker_id === id || p.id === id || p.clavePropiedad === id
     );
 
+  const ensureVisibleOrThrow = async (prop) => {
+    if (!isPausedOrInactiveProperty(prop)) return;
+    if (
+      canViewNonPublishedViaPersonalizedLink({
+        urlSearchParams: url.searchParams,
+        contactId,
+        allowedPropsSet: null,
+        property: prop
+      })
+    ) {
+      return;
+    }
+    if (contactId && db) {
+      const allowedPropsSet = await getAllowedPropertiesForContact(db, contactId, clientPhone);
+      if (
+        canViewNonPublishedViaPersonalizedLink({
+          urlSearchParams: url.searchParams,
+          contactId,
+          allowedPropsSet,
+          property: prop
+        })
+      ) {
+        return;
+      }
+    }
+    throw error(404, 'Esta propiedad no se encuentra disponible actualmente.');
+  };
+
   if (db) {
     try {
       const fields = ['public_id', 'easybroker_id', 'clavePropiedad', 'id'];
@@ -145,9 +177,7 @@ export async function load({ params, url, locals, cookies }) {
             localProp?.descripcion ||
             null
         };
-        if (isPausedOrInactiveProperty(mergedProperty)) {
-          throw error(404, 'Esta propiedad no se encuentra disponible actualmente.');
-        }
+        await ensureVisibleOrThrow(mergedProperty);
         return {
           property: serializeFirestoreData(mergedProperty),
           clientName,
@@ -163,9 +193,7 @@ export async function load({ params, url, locals, cookies }) {
   }
 
   if (localProp) {
-    if (isPausedOrInactiveProperty(localProp)) {
-      throw error(404, 'Esta propiedad no se encuentra disponible actualmente.');
-    }
+    await ensureVisibleOrThrow(localProp);
     return {
       property: serializeFirestoreData(localProp),
       clientName,
