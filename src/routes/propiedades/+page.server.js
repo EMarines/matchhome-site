@@ -1,5 +1,10 @@
 import { serializeFirestoreData } from '$lib/utils/serializeFirestore';
-import { trimPropertyForCatalog, isSinergia2, getAllowedPropertiesForContact } from '$lib/utils/trimPropertyPayload';
+import {
+  trimPropertyForCatalog,
+  isSinergia2,
+  isPausedOrInactiveProperty,
+  getAllowedPropertiesForContact
+} from '$lib/utils/trimPropertyPayload';
 import inventoryData from '$lib/data/inventory.json';
 
 export async function load({ locals, url, cookies }) {
@@ -60,8 +65,10 @@ export async function load({ locals, url, cookies }) {
 
       if (!snapshot.empty) {
         const rawProperties = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-        // REGLA CON LIBERAMIENTO: Publica MH + S1, y además permite S2/S3 liberadas específicamente para este cliente
-        const publicProperties = rawProperties.filter(p => !isSinergia2(p, contactsSynergyMap, allowedPropsSet));
+        // REGLA CON LIBERAMIENTO: Oculta pausadas/inactivas; publica MH + S1, y además permite S2/S3 liberadas específicamente para este cliente
+        const publicProperties = rawProperties.filter(
+          p => !isPausedOrInactiveProperty(p) && !isSinergia2(p, contactsSynergyMap, allowedPropsSet)
+        );
         const trimmed = publicProperties.map(trimPropertyForCatalog).filter(Boolean);
         return {
           properties: serializeFirestoreData(trimmed),
@@ -76,7 +83,10 @@ export async function load({ locals, url, cookies }) {
   }
 
   // Fallback to local inventory.json if Firestore is not connected or empty
-  const localTrimmed = inventoryData.filter(p => !isSinergia2(p)).map(trimPropertyForCatalog).filter(Boolean);
+  const localTrimmed = inventoryData
+    .filter(p => !isPausedOrInactiveProperty(p) && !isSinergia2(p))
+    .map(trimPropertyForCatalog)
+    .filter(Boolean);
   return {
     properties: serializeFirestoreData(localTrimmed),
     tenant,

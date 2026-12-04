@@ -3,6 +3,7 @@
  * Normaliza acentos, soporta esquemas híbridos (EasyBroker, Firestore ATAIR, JSON local),
  * mapeo bilingüe de tipos de propiedad, zonas geográficas y amenidades.
  */
+import { isPausedOrInactiveProperty } from './trimPropertyPayload.js';
 
 function normalizeText(text) {
   if (text === null || text === undefined) return '';
@@ -79,7 +80,7 @@ export function filterProperties(inventoryData = [], search = '', filters = {}, 
   const term = normalizeText(search);
 
   const filtered = inventoryData.filter((p) => {
-    if (!p) return false;
+    if (!p || isPausedOrInactiveProperty(p)) return false;
 
     // --- 1. Extracción de textos para búsqueda libre (Colonia, Clave, Título, etc.) ---
     const title = normalizeText(p.titulo || p.title || '');

@@ -5,6 +5,37 @@
  * de ~618 KB a < 70 KB.
  */
 
+const HIDDEN_PROPERTY_STATUSES = new Set([
+  'pausada',
+  'paused',
+  'cuarentena',
+  'sold',
+  'rented',
+  'suspended',
+  'cancelled',
+  'canceled',
+  'inactive',
+  'closed',
+  'vendida',
+  'rentada',
+  'suspendida',
+  'inactiva'
+]);
+
+/**
+ * Determina si una propiedad está pausada (cuarentena) o inactiva y debe ocultarse del catálogo público.
+ */
+export function isPausedOrInactiveProperty(p) {
+  if (!p) return true;
+  if (p.isPaused === true) return true;
+  const status = String(p.property_status || p.status || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+  return Boolean(status && HIDDEN_PROPERTY_STATUSES.has(status));
+}
+
 export function trimPropertyForCatalog(p) {
   if (!p) return null;
 

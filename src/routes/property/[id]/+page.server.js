@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { serializeFirestoreData } from '$lib/utils/serializeFirestore';
+import { isPausedOrInactiveProperty } from '$lib/utils/trimPropertyPayload';
 import inventoryData from '$lib/data/inventory.json';
 import { mockProperties } from '$lib/data/mockProperties';
 
@@ -144,6 +145,9 @@ export async function load({ params, url, locals, cookies }) {
             localProp?.descripcion ||
             null
         };
+        if (isPausedOrInactiveProperty(mergedProperty)) {
+          throw error(404, 'Esta propiedad no se encuentra disponible actualmente.');
+        }
         return {
           property: serializeFirestoreData(mergedProperty),
           clientName,
@@ -153,11 +157,15 @@ export async function load({ params, url, locals, cookies }) {
         };
       }
     } catch (e) {
+      if (e && typeof e === 'object' && 'status' in e) throw e;
       console.error('Firestore fetch failed:', e);
     }
   }
 
   if (localProp) {
+    if (isPausedOrInactiveProperty(localProp)) {
+      throw error(404, 'Esta propiedad no se encuentra disponible actualmente.');
+    }
     return {
       property: serializeFirestoreData(localProp),
       clientName,

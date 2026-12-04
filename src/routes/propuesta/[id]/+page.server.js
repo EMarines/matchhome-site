@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { serializeFirestoreData } from '$lib/utils/serializeFirestore';
-import { isSinergia2, getAllowedPropertiesForContact } from '$lib/utils/trimPropertyPayload';
+import { isSinergia2, isPausedOrInactiveProperty, getAllowedPropertiesForContact } from '$lib/utils/trimPropertyPayload';
 import inventoryData from '$lib/data/inventory.json';
 import { mockProperties } from '$lib/data/mockProperties';
 
@@ -174,6 +174,10 @@ export async function load({ params, url, locals, cookies }) {
     throw error(404, `Propiedad de propuesta no encontrada (${id})`);
   }
 
+  if (isPausedOrInactiveProperty(anchorProperty)) {
+    throw error(404, 'Esta propiedad no se encuentra disponible actualmente.');
+  }
+
   if (allPropertiesPool.length === 0) {
     allPropertiesPool = [...inventoryData, ...mockProperties];
   }
@@ -240,7 +244,10 @@ export async function load({ params, url, locals, cookies }) {
 
   // ── REGLA CRÍTICA SINERGIA 2 / 3 (Red Externa / Alianza Privada) ─────────────────
   // Las propiedades de Sinergia 2/3 SÍ pueden mostrarse si fueron liberadas para este cliente.
-  const eligibleSimilarPool = allPropertiesPool.filter((p) => !isSinergia2(p, contactsSynergyMap, allowedPropsSet));
+  // Se excluyen propiedades pausadas o inactivas de las recomendaciones similares.
+  const eligibleSimilarPool = allPropertiesPool.filter(
+    (p) => !isPausedOrInactiveProperty(p) && !isSinergia2(p, contactsSynergyMap, allowedPropsSet)
+  );
 
   let similars = [];
 
