@@ -88,6 +88,44 @@ export function canViewNonPublishedViaPersonalizedLink({
   return false;
 }
 
+function parseRawTimestampMs(d) {
+  if (!d) return 0;
+  if (typeof d === 'number') {
+    if (!Number.isFinite(d) || d <= 0) return 0;
+    return d < 1e11 ? d * 1000 : d;
+  }
+  if (typeof d === 'string') {
+    const trimmed = d.trim();
+    if (!trimmed) return 0;
+    if (/^\d+(\.\d+)?$/.test(trimmed)) {
+      const n = Number(trimmed);
+      return Number.isFinite(n) && n > 0 ? (n < 1e11 ? n * 1000 : n) : 0;
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  if (typeof d === 'object') {
+    if (typeof d.toMillis === 'function') return d.toMillis() || 0;
+    if (typeof d._seconds === 'number') return d._seconds * 1000;
+    if (typeof d.seconds === 'number') return d.seconds * 1000;
+  }
+  return 0;
+}
+
+export function getPropertyTimestampMs(p) {
+  if (!p) return 0;
+  const candidates = [p.updated_at, p.updatedAt, p.created_at, p.createdAt, p.fecha];
+  for (const c of candidates) {
+    const ms = parseRawTimestampMs(c);
+    if (ms > 0) return ms;
+  }
+  return 0;
+}
+
+export function sortPropertiesByMostRecent(list = []) {
+  return [...list].sort((a, b) => getPropertyTimestampMs(b) - getPropertyTimestampMs(a));
+}
+
 export function trimPropertyForCatalog(p) {
   if (!p) return null;
 
@@ -175,8 +213,8 @@ export function trimPropertyForCatalog(p) {
     features,
     procedencia: p.procedencia || '',
     procedenciaNombre: p.procedenciaNombre || '',
-    created_at: p.created_at || p.createdAt || null,
-    updated_at: p.updated_at || p.updatedAt || null
+    created_at: parseRawTimestampMs(p.created_at) || parseRawTimestampMs(p.createdAt) || null,
+    updated_at: parseRawTimestampMs(p.updated_at) || parseRawTimestampMs(p.updatedAt) || null
   };
 }
 

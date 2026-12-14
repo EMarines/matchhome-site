@@ -3,7 +3,7 @@
  * Normaliza acentos, soporta esquemas híbridos (EasyBroker, Firestore ATAIR, JSON local),
  * mapeo bilingüe de tipos de propiedad, zonas geográficas y amenidades.
  */
-import { isPausedOrInactiveProperty } from './trimPropertyPayload.js';
+import { getPropertyTimestampMs, isPausedOrInactiveProperty } from './trimPropertyPayload.js';
 
 function normalizeText(text) {
   if (text === null || text === undefined) return '';
@@ -62,18 +62,7 @@ function getEffectivePrice(p) {
 }
 
 function getEffectiveDate(p) {
-  const d = p.updated_at || p.updatedAt || p.created_at || p.createdAt || p.fecha;
-  if (!d) return 0;
-  if (typeof d === 'number') return d;
-  if (typeof d === 'string') {
-    const parsed = Date.parse(d);
-    return isNaN(parsed) ? 0 : parsed;
-  }
-  if (d && typeof d === 'object') {
-    if (d._seconds) return d._seconds * 1000;
-    if (d.seconds) return d.seconds * 1000;
-  }
-  return 0;
+  return getPropertyTimestampMs(p);
 }
 
 export function filterProperties(inventoryData = [], search = '', filters = {}, page = 1, limit = 24, sortBy = 'recent') {
