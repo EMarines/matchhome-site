@@ -3,7 +3,8 @@ import {
   trimPropertyForCatalog,
   isSinergia2,
   isPausedOrInactiveProperty,
-  getAllowedPropertiesForContact
+  getAllowedPropertiesForContact,
+  sortPropertiesByMostRecent
 } from '$lib/utils/trimPropertyPayload';
 import inventoryData from '$lib/data/inventory.json';
 
@@ -27,7 +28,7 @@ export async function load({ locals, url, cookies }) {
     if (db) {
       // Consultamos propiedades, contactos y liberaciones en paralelo
       const [snapshot, contactsSnap, allowedPropsSet] = await Promise.all([
-        db.collection('properties').limit(100).get(),
+        db.collection('properties').get(),
         db.collection('contacts').select('procedencia').get().catch(() => null),
         getAllowedPropertiesForContact(db, contactId, phone)
       ]);
@@ -48,7 +49,9 @@ export async function load({ locals, url, cookies }) {
         const publicProperties = rawProperties.filter(
           p => !isPausedOrInactiveProperty(p) && !isSinergia2(p, contactsSynergyMap, allowedPropsSet)
         );
-        const trimmed = publicProperties.map(trimPropertyForCatalog).filter(Boolean);
+        const trimmed = sortPropertiesByMostRecent(
+          publicProperties.map(trimPropertyForCatalog).filter(Boolean)
+        );
         return {
           properties: serializeFirestoreData(trimmed),
           contactId: contactId || ''
@@ -60,10 +63,12 @@ export async function load({ locals, url, cookies }) {
   }
 
   // Fallback to local inventory.json if Firestore fails or is empty
-  const localTrimmed = inventoryData
-    .filter(p => !isPausedOrInactiveProperty(p) && !isSinergia2(p))
-    .map(trimPropertyForCatalog)
-    .filter(Boolean);
+  const localTrimmed = sortPropertiesByMostRecent(
+    inventoryData
+      .filter(p => !isPausedOrInactiveProperty(p) && !isSinergia2(p))
+      .map(trimPropertyForCatalog)
+      .filter(Boolean)
+  );
   return {
     properties: serializeFirestoreData(localTrimmed),
     contactId: contactId || ''

@@ -3,7 +3,8 @@ import {
   trimPropertyForCatalog,
   isSinergia2,
   isPausedOrInactiveProperty,
-  getAllowedPropertiesForContact
+  getAllowedPropertiesForContact,
+  sortPropertiesByMostRecent
 } from '$lib/utils/trimPropertyPayload';
 import inventoryData from '$lib/data/inventory.json';
 
@@ -69,7 +70,9 @@ export async function load({ locals, url, cookies }) {
         const publicProperties = rawProperties.filter(
           p => !isPausedOrInactiveProperty(p) && !isSinergia2(p, contactsSynergyMap, allowedPropsSet)
         );
-        const trimmed = publicProperties.map(trimPropertyForCatalog).filter(Boolean);
+        const trimmed = sortPropertiesByMostRecent(
+          publicProperties.map(trimPropertyForCatalog).filter(Boolean)
+        );
         return {
           properties: serializeFirestoreData(trimmed),
           tenant,
@@ -83,10 +86,12 @@ export async function load({ locals, url, cookies }) {
   }
 
   // Fallback to local inventory.json if Firestore is not connected or empty
-  const localTrimmed = inventoryData
-    .filter(p => !isPausedOrInactiveProperty(p) && !isSinergia2(p))
-    .map(trimPropertyForCatalog)
-    .filter(Boolean);
+  const localTrimmed = sortPropertiesByMostRecent(
+    inventoryData
+      .filter(p => !isPausedOrInactiveProperty(p) && !isSinergia2(p))
+      .map(trimPropertyForCatalog)
+      .filter(Boolean)
+  );
   return {
     properties: serializeFirestoreData(localTrimmed),
     tenant,
