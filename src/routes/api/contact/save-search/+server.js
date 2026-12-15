@@ -1,4 +1,9 @@
 import { json } from '@sveltejs/kit';
+import {
+	DEFAULT_NOTIFICATION_EMAIL,
+	escapeHtml,
+	sendNotificationEmail
+} from '$lib/server/sendNotificationEmail';
 
 const ZONES = ['Norte', 'Noroeste', 'Noreste', 'Centronorte', 'Centrosur', 'Suroeste', 'Sureste'];
 
@@ -103,23 +108,37 @@ export async function POST({ request, locals }) {
       targetDocId = docRef.id;
     }
 
-    // 3. Registrar evento en bitácora de seguimiento (binnacles)
+    // 3. Registrar evento en bitácora de seguimiento (binnacles, esquema ATAIR + compatibilidad)
+    const nowMs = Date.now();
+    const summaryComment = `Se llenó el formulario de búsqueda web desde catálogo: ${filters.operationType === 'rental' ? 'Renta' : 'Venta'} ${filters.propertyType || 'Cualquier tipo'}${selectedZones.length ? ' en ' + selectedZones.join(', ') : ''}${filters.maxPrice ? ' hasta $' + Number(filters.maxPrice).toLocaleString('es-MX') : ''}`;
     try {
       await db.collection('binnacles').add({
+        date: nowMs,
+        to: targetDocId,
+        action: 'Nota · Formulario de búsqueda llenado: ',
+        comment: summaryComment,
         contactId: targetDocId,
         tipo: 'web_filter_sync',
-        descripcion: `Filtros guardados desde catálogo web: ${filters.operationType === 'rental' ? 'Renta' : 'Venta'} ${filters.propertyType || 'Cualquier tipo'} ${selectedZones.length ? 'en ' + selectedZones.join(', ') : ''} ${filters.maxPrice ? 'hasta $' + Number(filters.maxPrice).toLocaleString('es-MX') : ''}`,
-        fecha: new Date(),
+        descripcion: summaryComment,
+        fecha: new Date(nowMs),
         asesor: 'Portal MatchHome'
       });
     } catch (binnacleErr) {
       console.warn('Error no fatal al registrar binnacle:', binnacleErr.message);
     }
 
+    const { emailSent } = await sendNotificationEmail({
+      to: DEFAULT_NOTIFICATION_EMAIL,
+      replyTo: email || undefined,
+      subject: `🔍 Búsqueda guardada en catálogo: ${name || cleanPhone || email}`,
+      html: `<p><strong>${escapeHtml(name || 'Prospecto Web')}</strong> (${escapeHtml(cleanPhone || email)}) guardó sus preferencias de búsqueda.</p><p>${escapeHtml(summaryComment)}</p><p>ID contacto: ${escapeHtml(targetDocId)}</p>`
+    });
+
     return json({
       success: true,
       contactId: targetDocId,
       isNew: isNewContact,
+      emailSent,
       message: 'Preferencias guardadas exitosamente en tu expediente.'
     });
   } catch (error) {

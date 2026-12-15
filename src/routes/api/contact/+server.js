@@ -1,6 +1,5 @@
 import { json } from '@sveltejs/kit';
-import nodemailer from 'nodemailer';
-import { env } from '$env/dynamic/private';
+import { DEFAULT_NOTIFICATION_EMAIL, sendNotificationEmail } from '$lib/server/sendNotificationEmail';
 
 // ── Rate limiting en memoria (se resetea con cada deploy — aceptable en Vercel) ─
 const rateLimitMap = new Map();
@@ -37,7 +36,7 @@ export async function POST({ request, locals, getClientAddress }) {
       return json({ success: false, error: 'Por favor proporciona tu nombre y un correo o teléfono de contacto.' }, { status: 400 });
     }
 
-    const recipientEmail = 'matchhomebr@gmail.com';
+    const recipientEmail = DEFAULT_NOTIFICATION_EMAIL;
     const timestamp = new Date().toLocaleString('es-MX', { timeZone: 'America/Chihuahua' });
 
     // Clean phone number for WhatsApp direct link
@@ -122,66 +121,12 @@ export async function POST({ request, locals, getClientAddress }) {
     `;
 
     // 3. Email Delivery Setup
-    const emailUser = env.EMAIL_USER || process.env.EMAIL_USER || 'matchhomebr@gmail.com';
-    const emailPass = env.EMAIL_PASS || process.env.EMAIL_PASS || env.GMAIL_APP_PASSWORD || process.env.GMAIL_APP_PASSWORD;
-    const resendApiKey = env.RESEND_API_KEY || process.env.RESEND_API_KEY;
-
-    let emailSent = false;
-
-    // Method A: Resend API (if API Key provided)
-    if (resendApiKey) {
-      try {
-        const resendRes = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${resendApiKey}`
-          },
-          body: JSON.stringify({
-            from: 'MatchHome <onboarding@resend.dev>',
-            to: [recipientEmail],
-            subject: `🏠 Nuevo Interés de Cliente: ${name} - ${propertyTitle || 'MatchHome'}`,
-            html: htmlContent
-          })
-        });
-        if (resendRes.ok) {
-          emailSent = true;
-          console.log('✅ Correo enviado con éxito vía Resend API');
-        }
-      } catch (resendErr) {
-        console.error('Error con Resend API:', resendErr);
-      }
-    }
-
-    // Method B: Nodemailer SMTP (Gmail / Custom SMTP)
-    if (!emailSent && emailPass) {
-      try {
-        const transporter = nodemailer.createTransport({
-          service: 'gmail',
-          auth: {
-            user: emailUser,
-            pass: emailPass
-          }
-        });
-
-        await transporter.sendMail({
-          from: `"MatchHome Site" <${emailUser}>`,
-          to: recipientEmail,
-          replyTo: email || emailUser,
-          subject: `🏠 Nuevo Interés de Cliente: ${name} - ${propertyTitle || 'MatchHome'}`,
-          html: htmlContent
-        });
-
-        emailSent = true;
-        console.log('✅ Correo enviado con éxito vía Nodemailer SMTP');
-      } catch (smtpErr) {
-        console.error('Error enviando correo vía Nodemailer:', smtpErr.message);
-      }
-    }
-
-    if (!emailSent) {
-      console.warn('⚠️ No se configuró un password o API de correo (EMAIL_PASS o GMAIL_APP_PASSWORD en .env). El lead fue guardado en la base de datos.');
-    }
+    const { emailSent } = await sendNotificationEmail({
+      to: recipientEmail,
+      replyTo: email || undefined,
+      subject: `🏠 Nuevo Interés de Cliente: ${name} - ${propertyTitle || 'MatchHome'}`,
+      html: htmlContent
+    });
 
     return json({
       success: true,

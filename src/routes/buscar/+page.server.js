@@ -26,6 +26,7 @@ export async function load({ url, locals }) {
 			contactId,
 			prefill: {
 				firstName,
+				email: String(c.email || '').trim(),
 				operation,
 				propertyType: String(c.selecTP || '').trim() || 'Casa',
 				budget: Number(c.budget || 0) > 0 ? String(Number(c.budget)) : '',

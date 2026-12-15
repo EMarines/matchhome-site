@@ -45,6 +45,7 @@
 
 	let name = '';
 	let phone = '';
+	let email = p?.email || '';
 	let operation = p?.operation || 'sale';
 	let propertyType = p?.propertyType || 'Casa';
 	let budget = p?.budget || '';
@@ -58,6 +59,17 @@
 	let isSubmitting = false;
 	let isSubmitted = false;
 	let errorMessage = '';
+
+	function normalizePhoneInput(raw) {
+		const digits = String(raw ?? '').replace(/\D/g, '');
+		if (digits.length === 13 && digits.startsWith('521')) {
+			return digits.slice(3);
+		}
+		if (digits.length === 12 && digits.startsWith('52') && !digits.startsWith('521')) {
+			return digits.slice(2);
+		}
+		return digits;
+	}
 
 	function toggleItem(list, item) {
 		if (list.includes(item)) {
@@ -74,10 +86,21 @@
 		if (isSubmitting) return;
 		errorMessage = '';
 
-		if (!contactId && phone.replace(/\D/g, '').length < 10) {
+		const cleanPhone = normalizePhoneInput(phone);
+		const cleanEmail = email.trim().toLowerCase();
+
+		if (!contactId && cleanPhone.length < 10) {
 			errorMessage = 'Por favor ingresa tu WhatsApp a 10 dígitos para enviarte las opciones.';
 			return;
 		}
+
+		if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+			errorMessage = 'Por favor ingresa un correo electrónico válido o déjalo vacío.';
+			return;
+		}
+
+		// Normalizar solo al enviar/guardar
+		phone = cleanPhone;
 
 		isSubmitting = true;
 		try {
@@ -87,7 +110,8 @@
 				body: JSON.stringify({
 					contactId,
 					name: name.trim(),
-					phone: phone.trim(),
+					phone: cleanPhone,
+					email: cleanEmail,
 					operation,
 					propertyType,
 					budget,
@@ -159,12 +183,22 @@
 								id="leadPhone"
 								type="tel"
 								bind:value={phone}
-								placeholder="Ej. 6141234567"
+								placeholder="Ej. (614) 123-4567"
 								required
 							/>
 						</div>
 					</div>
 				{/if}
+
+				<div class="field">
+					<label for="leadEmail">Tu Correo electrónico (Opcional)</label>
+					<input
+						id="leadEmail"
+						type="email"
+						bind:value={email}
+						placeholder="Ej. ana@correo.com (para enviarte confirmación)"
+					/>
+				</div>
 
 				<div class="form-row-2">
 					<div class="field">
