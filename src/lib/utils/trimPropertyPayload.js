@@ -251,6 +251,7 @@ export function isSinergia2(p, contactsSynergyMap = null, allowedPropsSet = null
   // 2. Verificar campo procedencia directo en la propiedad
   const proc = String(p.procedencia || '').trim().toUpperCase();
   if (proc === 'S2' || proc === 'S3') return true;
+  if (proc === 'S1' || proc === 'MH') return false;
 
   // 3. Verificar textos de procedenciaNombre y sourceName
   const procNombre = String(p.procedenciaNombre || '').toUpperCase();
@@ -295,7 +296,7 @@ export function isSinergia2(p, contactsSynergyMap = null, allowedPropsSet = null
     comp.includes('JGCAPITAL') ||
     comp.includes('AGH');
 
-  if (!isOwnOrPinnedS1 && proc !== 'S1') {
+  if (!isOwnOrPinnedS1 && proc !== 'S1' && proc !== 'MH') {
     return true;
   }
 
