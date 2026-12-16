@@ -164,6 +164,18 @@ export async function POST({ request, locals }) {
 			if (existingData?.createdAt && !existingData?.originalCreatedAt) {
 				atairPayload.originalCreatedAt = existingData.createdAt;
 			}
+			const existingFullName = [
+				String(existingData?.name || '').trim(),
+				String(existingData?.lastname || '').trim()
+			]
+				.filter(Boolean)
+				.join(' ')
+				.trim();
+			if (name && name !== existingFullName) {
+				const parts = name.split(/\s+/);
+				atairPayload.name = parts[0] || name;
+				atairPayload.lastname = parts.slice(1).join(' ');
+			}
 			await db.collection('contacts').doc(targetDocId).set(atairPayload, { merge: true });
 		} else {
 			const newContact = {

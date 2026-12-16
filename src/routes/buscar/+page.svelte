@@ -42,19 +42,36 @@
 	$: companyName = tenant.name || 'MatchHome';
 
 	const p = data?.prefill || null;
+	const prefillFlags = p?.flags || {};
 
-	let name = '';
-	let phone = '';
+	let name = p?.fullName || '';
+	let phone = p?.phone || '';
 	let email = p?.email || '';
 	let operation = p?.operation || 'sale';
 	let propertyType = p?.propertyType || 'Casa';
 	let budget = p?.budget || '';
-	let bedrooms = p?.bedrooms || '3';
-	let bathrooms = p?.bathrooms || '2';
-	let parking = p?.parking || '2';
+	let bedrooms = p?.bedrooms || '';
+	let bathrooms = p?.bathrooms || '';
+	let parking = p?.parking || '';
 	let selectedZones = Array.isArray(p?.zones) ? [...p.zones] : [];
 	let selectedAmenities = Array.isArray(p?.amenities) ? [...p.amenities] : [];
 	let comments = '';
+
+	$: needsRooms = propertyType === 'Casa' || propertyType === 'Departamento';
+	$: progressItems = [
+		Boolean(name.trim()),
+		normalizePhoneInput(phone).length >= 10,
+		Boolean(propertyType),
+		Number(budget) > 0,
+		selectedZones.length > 0,
+		...(needsRooms ? [Boolean(bedrooms), Boolean(bathrooms), Boolean(parking)] : [])
+	];
+	$: completedFieldsCount = progressItems.filter(Boolean).length;
+	$: totalFieldsCount = progressItems.length;
+	$: progressPercent = totalFieldsCount > 0 ? Math.round((completedFieldsCount / totalFieldsCount) * 100) : 0;
+	$: prefilledInitialCount = p
+		? Object.values(prefillFlags).filter(Boolean).length
+		: 0;
 
 	let isSubmitting = false;
 	let isSubmitted = false;
@@ -171,38 +188,83 @@
 			</div>
 		{:else}
 			<form class="buscar-form" on:submit|preventDefault={handleSubmit}>
-				{#if !contactId}
-					<div class="form-row-2">
-						<div class="field">
-							<label for="leadName">Tu Nombre</label>
-							<input id="leadName" type="text" bind:value={name} placeholder="Ej. Ana López" />
+				{#if p && prefilledInitialCount > 0}
+					<div class="prefill-banner">
+						<div class="prefill-banner-top">
+							<span class="prefill-banner-title">
+								✨ ¡Ya avanzamos por ti!
+							</span>
+							<span class="prefill-banner-count">
+								{completedFieldsCount} de {totalFieldsCount} datos listos ({progressPercent}%)
+							</span>
 						</div>
-						<div class="field">
-							<label for="leadPhone">Tu WhatsApp (10 dígitos) *</label>
-							<input
-								id="leadPhone"
-								type="tel"
-								bind:value={phone}
-								placeholder="Ej. (614) 123-4567"
-								required
-							/>
+						<div class="progress-track" aria-hidden="true">
+							<div class="progress-fill" style="width: {progressPercent}%"></div>
 						</div>
+						<p class="prefill-banner-copy">
+							Precargamos lo que ya teníamos de tu búsqueda. Solo confirma o ajusta lo que falte (toma unos segundos).
+						</p>
 					</div>
 				{/if}
 
+				<div class="form-row-2">
+					<div class="field">
+						<label for="leadName" class="label-with-tag">
+							<span>Tu Nombre</span>
+							{#if prefillFlags.name}
+								<span class="prefill-chip">✓ Prellenado</span>
+							{/if}
+						</label>
+						<input
+							id="leadName"
+							type="text"
+							bind:value={name}
+							class:is-prefilled={Boolean(prefillFlags.name && name.trim())}
+							placeholder="Ej. Ana López"
+						/>
+					</div>
+					<div class="field">
+						<label for="leadPhone" class="label-with-tag">
+							<span>Tu WhatsApp (10 dígitos){!contactId ? ' *' : ''}</span>
+							{#if prefillFlags.phone}
+								<span class="prefill-chip">✓ Prellenado</span>
+							{/if}
+						</label>
+						<input
+							id="leadPhone"
+							type="tel"
+							bind:value={phone}
+							class:is-prefilled={Boolean(prefillFlags.phone && phone.trim())}
+							placeholder="Ej. (614) 123-4567"
+							required={!contactId}
+						/>
+					</div>
+				</div>
+
 				<div class="field">
-					<label for="leadEmail">Tu Correo electrónico (Opcional)</label>
+					<label for="leadEmail" class="label-with-tag">
+						<span>Tu Correo electrónico (Opcional)</span>
+						{#if prefillFlags.email}
+							<span class="prefill-chip">✓ Prellenado</span>
+						{/if}
+					</label>
 					<input
 						id="leadEmail"
 						type="email"
 						bind:value={email}
+						class:is-prefilled={Boolean(prefillFlags.email && email.trim())}
 						placeholder="Ej. ana@correo.com (para enviarte confirmación)"
 					/>
 				</div>
 
 				<div class="form-row-2">
 					<div class="field">
-						<span class="field-label">¿Buscas comprar o rentar?</span>
+						<span class="field-label label-with-tag">
+							<span>¿Buscas comprar o rentar?</span>
+							{#if prefillFlags.operation}
+								<span class="prefill-chip">✓ Prellenado</span>
+							{/if}
+						</span>
 						<div class="seg-group">
 							<button
 								type="button"
@@ -224,8 +286,17 @@
 					</div>
 
 					<div class="field">
-						<label for="propType">Tipo de propiedad</label>
-						<select id="propType" bind:value={propertyType}>
+						<label for="propType" class="label-with-tag">
+							<span>Tipo de propiedad</span>
+							{#if prefillFlags.propertyType}
+								<span class="prefill-chip">✓ Prellenado</span>
+							{/if}
+						</label>
+						<select
+							id="propType"
+							bind:value={propertyType}
+							class:is-prefilled={Boolean(prefillFlags.propertyType && propertyType)}
+						>
 							{#each PROPERTY_TYPES as t}
 								<option value={t}>{t}</option>
 							{/each}
@@ -234,7 +305,12 @@
 				</div>
 
 				<div class="field">
-					<label for="budgetInput">Presupuesto aproximado (MXN)</label>
+					<label for="budgetInput" class="label-with-tag">
+						<span>Presupuesto aproximado (MXN)</span>
+						{#if prefillFlags.budget}
+							<span class="prefill-chip">✓ Prellenado</span>
+						{/if}
+					</label>
 					<div class="chip-grid">
 						{#each BUDGET_CHIPS as chip}
 							<button
@@ -253,6 +329,7 @@
 						min="0"
 						step="50000"
 						bind:value={budget}
+						class:is-prefilled={Boolean(prefillFlags.budget && Number(budget) > 0)}
 						placeholder="O escribe un monto exacto, ej. 3200000"
 					/>
 				</div>
@@ -260,8 +337,18 @@
 				{#if propertyType === 'Casa' || propertyType === 'Departamento'}
 					<div class="form-row-3">
 						<div class="field">
-							<label for="beds">Recámaras mín.</label>
-							<select id="beds" bind:value={bedrooms}>
+							<label for="beds" class="label-with-tag">
+								<span>Recámaras mín.</span>
+								{#if prefillFlags.bedrooms}
+									<span class="prefill-chip">✓</span>
+								{/if}
+							</label>
+							<select
+								id="beds"
+								bind:value={bedrooms}
+								class:is-prefilled={Boolean(prefillFlags.bedrooms && bedrooms)}
+							>
+								<option value="">Elegir...</option>
 								<option value="1">1+</option>
 								<option value="2">2+</option>
 								<option value="3">3+</option>
@@ -269,16 +356,36 @@
 							</select>
 						</div>
 						<div class="field">
-							<label for="baths">Baños mín.</label>
-							<select id="baths" bind:value={bathrooms}>
+							<label for="baths" class="label-with-tag">
+								<span>Baños mín.</span>
+								{#if prefillFlags.bathrooms}
+									<span class="prefill-chip">✓</span>
+								{/if}
+							</label>
+							<select
+								id="baths"
+								bind:value={bathrooms}
+								class:is-prefilled={Boolean(prefillFlags.bathrooms && bathrooms)}
+							>
+								<option value="">Elegir...</option>
 								<option value="1">1+</option>
 								<option value="2">2+</option>
 								<option value="3">3+</option>
 							</select>
 						</div>
 						<div class="field">
-							<label for="parks">Cochera mín.</label>
-							<select id="parks" bind:value={parking}>
+							<label for="parks" class="label-with-tag">
+								<span>Cochera mín.</span>
+								{#if prefillFlags.parking}
+									<span class="prefill-chip">✓</span>
+								{/if}
+							</label>
+							<select
+								id="parks"
+								bind:value={parking}
+								class:is-prefilled={Boolean(prefillFlags.parking && parking)}
+							>
+								<option value="">Elegir...</option>
 								<option value="1">1+</option>
 								<option value="2">2+</option>
 								<option value="3">3+</option>
@@ -288,7 +395,12 @@
 				{/if}
 
 				<div class="field">
-					<span class="field-label">Zonas de interés en Chihuahua</span>
+					<span class="field-label label-with-tag">
+						<span>Zonas de interés en Chihuahua</span>
+						{#if prefillFlags.zones}
+							<span class="prefill-chip">✓ Prellenado</span>
+						{/if}
+					</span>
 					<div class="chip-grid">
 						{#each ZONES as z}
 							<button
@@ -304,7 +416,12 @@
 				</div>
 
 				<div class="field">
-					<span class="field-label">Características importantes para ti</span>
+					<span class="field-label label-with-tag">
+						<span>Características importantes para ti</span>
+						{#if prefillFlags.amenities}
+							<span class="prefill-chip">✓ Prellenado</span>
+						{/if}
+					</span>
 					<div class="chip-grid">
 						{#each AMENITIES as a}
 							<button
@@ -445,6 +562,77 @@
 		color: #1e293b;
 	}
 
+	.label-with-tag {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.4rem;
+		flex-wrap: wrap;
+	}
+
+	.prefill-chip {
+		display: inline-flex;
+		align-items: center;
+		padding: 0.1rem 0.48rem;
+		border-radius: 999px;
+		font-size: 0.68rem;
+		font-weight: 700;
+		background: #ecfdf5;
+		color: #047857;
+		border: 1px solid #a7f3d0;
+	}
+
+	.prefill-banner {
+		padding: 0.9rem 1rem;
+		border-radius: 12px;
+		background: #ecfdf5;
+		border: 1px solid #a7f3d0;
+		display: flex;
+		flex-direction: column;
+		gap: 0.45rem;
+	}
+
+	.prefill-banner-top {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		flex-wrap: wrap;
+	}
+
+	.prefill-banner-title {
+		font-size: 0.88rem;
+		font-weight: 800;
+		color: #065f46;
+	}
+
+	.prefill-banner-count {
+		font-size: 0.78rem;
+		font-weight: 700;
+		color: #047857;
+	}
+
+	.progress-track {
+		width: 100%;
+		height: 8px;
+		border-radius: 999px;
+		background: #d1fae5;
+		overflow: hidden;
+	}
+
+	.progress-fill {
+		height: 100%;
+		border-radius: 999px;
+		background: linear-gradient(90deg, #10b981, #059669);
+		transition: width 0.25s ease;
+	}
+
+	.prefill-banner-copy {
+		margin: 0;
+		font-size: 0.8rem;
+		color: #065f46;
+	}
+
 	input,
 	select,
 	textarea {
@@ -456,6 +644,12 @@
 		font-size: 0.92rem;
 		background: #ffffff;
 		color: #0f172a;
+	}
+
+	input.is-prefilled,
+	select.is-prefilled {
+		background: #f0fdf4;
+		border-color: #6ee7b7;
 	}
 
 	.seg-group {
