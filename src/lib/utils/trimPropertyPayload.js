@@ -364,4 +364,28 @@ export async function getAllowedPropertiesForContact(db, contactId, phone = null
   return allowed;
 }
 
+/**
+ * Genera candidatos de ID/clave (original, MAYÚSCULAS y minúsculas) sin duplicados.
+ */
+export function getPropertyIdCandidates(rawId) {
+  const trimmed = String(rawId || '').trim();
+  if (!trimmed) return [];
+  return Array.from(new Set([trimmed, trimmed.toUpperCase(), trimmed.toLowerCase()]));
+}
+
+/**
+ * Busca una propiedad en un arreglo local comparando public_id, easybroker_id, id y clavePropiedad
+ * sin distinguir entre mayúsculas y minúsculas.
+ */
+export function findPropertyInListById(list, rawId) {
+  const target = String(rawId || '').trim().toLowerCase();
+  if (!target || !Array.isArray(list)) return undefined;
+  return list.find((p) => {
+    if (!p) return false;
+    return [p.public_id, p.easybroker_id, p.id, p.clavePropiedad].some(
+      (val) => val && String(val).trim().toLowerCase() === target
+    );
+  });
+}
+
 

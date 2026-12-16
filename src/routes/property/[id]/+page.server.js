@@ -3,7 +3,9 @@ import { serializeFirestoreData } from '$lib/utils/serializeFirestore';
 import {
   isPausedOrInactiveProperty,
   getAllowedPropertiesForContact,
-  canViewNonPublishedViaPersonalizedLink
+  canViewNonPublishedViaPersonalizedLink,
+  getPropertyIdCandidates,
+  findPropertyInListById
 } from '$lib/utils/trimPropertyPayload';
 import inventoryData from '$lib/data/inventory.json';
 import { mockProperties } from '$lib/data/mockProperties';
@@ -107,12 +109,8 @@ export async function load({ params, url, locals, cookies }) {
   }
 
   const localProp =
-    inventoryData.find(
-      (p) => p.public_id === id || p.easybroker_id === id || p.id === id || p.clavePropiedad === id
-    ) ||
-    mockProperties.find(
-      (p) => p.public_id === id || p.easybroker_id === id || p.id === id || p.clavePropiedad === id
-    );
+    findPropertyInListById(inventoryData, id) ||
+    findPropertyInListById(mockProperties, id);
 
   const ensureVisibleOrThrow = async (prop) => {
     if (!isPausedOrInactiveProperty(prop)) return;
@@ -144,23 +142,35 @@ export async function load({ params, url, locals, cookies }) {
 
   if (db) {
     try {
+      const rawId = String(id || '').trim();
+      const idCandidates = getPropertyIdCandidates(rawId);
       const fields = ['public_id', 'easybroker_id', 'clavePropiedad', 'id'];
       let doc = null;
 
       // 1. Direct doc ID lookup in properties
-      const docRef = await db.collection('properties').doc(id).get();
-      if (docRef.exists) {
-        doc = docRef;
+      if (rawId) {
+        const docRef = await db.collection('properties').doc(rawId).get();
+        if (docRef.exists) {
+          doc = docRef;
+        }
       }
 
-      // 2. Search across fields in properties
-      if (!doc) {
+      // 2. Case-insensitive search across identifier fields (original, UPPER, lower)
+      if (!doc && idCandidates.length > 0) {
         for (const field of fields) {
-          const q = await db.collection('properties').where(field, '==', id).limit(1).get();
+          const q = await db.collection('properties').where(field, 'in', idCandidates).limit(1).get();
           if (!q.empty) {
             doc = q.docs[0];
             break;
           }
+        }
+      }
+
+      // 3. Fallback direct uppercase doc ID lookup
+      if (!doc && rawId && rawId !== rawId.toUpperCase()) {
+        const upperDocRef = await db.collection('properties').doc(rawId.toUpperCase()).get();
+        if (upperDocRef.exists) {
+          doc = upperDocRef;
         }
       }
 
