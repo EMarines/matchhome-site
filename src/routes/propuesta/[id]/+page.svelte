@@ -100,14 +100,22 @@
 		}
 
 		if (contactId) {
+			const viewedPropertyId = anchorProperty?.public_id || anchorProperty?.id || '';
 			try {
 				const contactRef = doc(clientDb, 'contacts', contactId);
 				await updateDoc(contactRef, {
 					lastProposalViewedAt: serverTimestamp(),
-					lastProposalPropertyId: anchorProperty?.public_id || anchorProperty?.id || null
+					lastProposalPropertyId: viewedPropertyId || null
 				});
 			} catch (err) {
 				console.log('[Telemetry note] View registration:', err.message);
+			}
+			if (viewedPropertyId) {
+				fetch('/api/proposal-view', {
+					method: 'POST',
+					headers: { 'Content-Type': 'application/json' },
+					body: JSON.stringify({ contactId, propertyId: viewedPropertyId })
+				}).catch(() => {});
 			}
 		}
 	});
